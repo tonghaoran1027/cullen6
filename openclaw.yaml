@@ -1,0 +1,60 @@
+# OpenClaw 部署配置
+apiVersion: v1
+kind: Service
+metadata:
+  name: cullen6-pd-platform
+  labels:
+    app: cullen6-pd-platform
+spec:
+  type: LoadBalancer
+  ports:
+    - port: 80
+      targetPort: 80
+      protocol: TCP
+      name: http
+  selector:
+    app: cullen6-pd-platform
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cullen6-pd-platform
+  labels:
+    app: cullen6-pd-platform
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cullen6-pd-platform
+  template:
+    metadata:
+      labels:
+        app: cullen6-pd-platform
+    spec:
+      containers:
+        - name: cullen6-web
+          image: cullen6-pd-platform:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 80
+              protocol: TCP
+          resources:
+            requests:
+              memory: "64Mi"
+              cpu: "100m"
+            limits:
+              memory: "256Mi"
+              cpu: "500m"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 80
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 80
+            initialDelaySeconds: 5
+            periodSeconds: 10
