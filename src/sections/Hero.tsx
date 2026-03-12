@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Upload, MessageSquare, FileCheck, Sparkles, Shield, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 export function Hero() {
+  const navigate = useNavigate();
   const [currentMessage, setCurrentMessage] = useState(0);
   const messages = [
     { type: 'user', text: '我需要为一个园区项目配置监控设备，预算50万' },
@@ -82,6 +84,7 @@ export function Hero() {
               <Button
                 size="lg"
                 className="bg-primary hover:bg-primary/90 text-white font-semibold shadow-xl shadow-primary/20 group"
+                onClick={() => navigate('/chat')}
               >
                 立即体验AI配单
                 <ArrowRight className="w-4 h-4 ml-2 group-hover:translate-x-1 transition-transform" />
@@ -90,6 +93,7 @@ export function Hero() {
                 variant="outline"
                 size="lg"
                 className="font-semibold border-2"
+                onClick={() => navigate('/chat')}
               >
                 查看演示案例
               </Button>

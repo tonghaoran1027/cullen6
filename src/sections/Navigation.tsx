@@ -1,10 +1,49 @@
 import { useState, useEffect } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { Menu, X, Shield } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { AuthModal } from '@/components/AuthModal';
+import { UserMenu } from '@/components/UserMenu';
+import { authService, type User } from '@/services/auth';
 
 export function Navigation() {
+  const navigate = useNavigate();
+  const location = useLocation();
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [user, setUser] = useState<User | null>(null);
+
+  // 检查登录状态
+  useEffect(() => {
+    const checkAuth = async () => {
+      const currentUser = await authService.getCurrentUser();
+      setUser(currentUser);
+    };
+    checkAuth();
+  }, []);
+
+  // 监听打开登录弹窗事件
+  useEffect(() => {
+    const handleOpenAuthModal = () => {
+      setIsAuthModalOpen(true);
+    };
+    window.addEventListener('open-auth-modal', handleOpenAuthModal);
+    return () => window.removeEventListener('open-auth-modal', handleOpenAuthModal);
+  }, []);
+
+  const handleLoginSuccess = () => {
+    const currentUser = authService.getUser();
+    setUser(currentUser);
+    // 触发登录状态变化事件，通知其他组件
+    window.dispatchEvent(new CustomEvent('auth-state-changed'));
+  };
+
+  const handleLogout = () => {
+    setUser(null);
+    // 触发登录状态变化事件，通知其他组件
+    window.dispatchEvent(new CustomEvent('auth-state-changed'));
+  };
 
   useEffect(() => {
     const handleScroll = () => {
@@ -15,17 +54,33 @@ export function Navigation() {
   }, []);
 
   const navLinks = [
-    { label: '首页', href: '#hero' },
-    { label: 'AI配单', href: '#ai-chat' },
-    { label: '支持厂商', href: '#vendors' },
-    { label: '产品类目', href: '#categories' },
-    { label: '使用流程', href: '#how-it-works' },
+    { label: '首页', href: '#hero', path: '/' },
+    { label: 'AI配单', href: '#ai-chat', path: '/chat' },
+    { label: '支持厂商', href: '#vendors', path: '/' },
+    { label: '产品类目', href: '#categories', path: '/' },
+    { label: '使用流程', href: '#how-it-works', path: '/' },
   ];
 
-  const scrollToSection = (href: string) => {
-    const element = document.querySelector(href);
-    if (element) {
-      element.scrollIntoView({ behavior: 'smooth' });
+  const handleNavClick = (href: string, path: string) => {
+    if (path === '/chat') {
+      // AI配单跳转到独立页面
+      navigate('/chat');
+    } else if (location.pathname !== '/') {
+      // 不在首页，先跳转到首页
+      navigate('/');
+      // 等待页面跳转后再滚动
+      setTimeout(() => {
+        const element = document.querySelector(href);
+        if (element) {
+          element.scrollIntoView({ behavior: 'smooth' });
+        }
+      }, 100);
+    } else {
+      // 在首页，直接滚动
+      const element = document.querySelector(href);
+      if (element) {
+        element.scrollIntoView({ behavior: 'smooth' });
+      }
     }
     setIsMobileMenuOpen(false);
   };
@@ -64,7 +119,7 @@ export function Navigation() {
             {navLinks.map((link) => (
               <button
                 key={link.href}
-                onClick={() => scrollToSection(link.href)}
+                onClick={() => handleNavClick(link.href, link.path)}
                 className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors hover:bg-secondary ${
                   isScrolled ? 'text-foreground/80' : 'text-foreground/80'
                 }`}
@@ -76,12 +131,27 @@ export function Navigation() {
 
           {/* CTA Buttons */}
           <div className="hidden lg:flex items-center gap-3">
-            <Button variant="ghost" size="sm" className="font-medium text-sm">
-              登录
-            </Button>
-            <Button size="sm" className="bg-primary hover:bg-primary/90 text-white font-medium text-sm shadow-lg shadow-primary/20">
-              免费试用
-            </Button>
+            {user ? (
+              <UserMenu user={user} onLogout={handleLogout} />
+            ) : (
+              <>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="font-medium text-sm"
+                  onClick={() => setIsAuthModalOpen(true)}
+                >
+                  登录
+                </Button>
+                <Button
+                  size="sm"
+                  className="bg-primary hover:bg-primary/90 text-white font-medium text-sm shadow-lg shadow-primary/20"
+                  onClick={() => setIsAuthModalOpen(true)}
+                >
+                  免费试用
+                </Button>
+              </>
+            )}
           </div>
 
           {/* Mobile Menu Button */}
@@ -105,23 +175,61 @@ export function Navigation() {
             {navLinks.map((link) => (
               <button
                 key={link.href}
-                onClick={() => scrollToSection(link.href)}
+                onClick={() => handleNavClick(link.href, link.path)}
                 className="block w-full text-left px-4 py-3 text-foreground/80 hover:text-primary hover:bg-secondary rounded-lg transition-colors text-sm"
               >
                 {link.label}
               </button>
             ))}
             <div className="pt-3 border-t border-border space-y-2 mt-3">
-              <Button variant="outline" className="w-full justify-center text-sm">
-                登录
-              </Button>
-              <Button className="w-full justify-center bg-primary hover:bg-primary/90 text-white text-sm">
-                免费试用
-              </Button>
+              {user ? (
+                <>
+                  <div className="px-4 py-2 text-sm text-gray-600">
+                    <p className="font-medium">{user.username}</p>
+                    <p className="text-xs">{user.email}</p>
+                  </div>
+                  <Button
+                    variant="outline"
+                    className="w-full justify-center text-sm"
+                    onClick={handleLogout}
+                  >
+                    退出登录
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button
+                    variant="outline"
+                    className="w-full justify-center text-sm"
+                    onClick={() => {
+                      setIsAuthModalOpen(true);
+                      setIsMobileMenuOpen(false);
+                    }}
+                  >
+                    登录
+                  </Button>
+                  <Button
+                    className="w-full justify-center bg-primary hover:bg-primary/90 text-white text-sm"
+                    onClick={() => {
+                      setIsAuthModalOpen(true);
+                      setIsMobileMenuOpen(false);
+                    }}
+                  >
+                    免费试用
+                  </Button>
+                </>
+              )}
             </div>
           </div>
         </div>
       )}
+
+      {/* 登录/注册弹窗 */}
+      <AuthModal
+        isOpen={isAuthModalOpen}
+        onClose={() => setIsAuthModalOpen(false)}
+        onSuccess={handleLoginSuccess}
+      />
     </nav>
   );
 }

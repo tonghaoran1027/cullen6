@@ -1,21 +1,21 @@
+import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import './App.css';
 import { Navigation } from './sections/Navigation';
 import { Hero } from './sections/Hero';
-import { AIChat } from './sections/AIChat';
 import { Vendors } from './sections/Vendors';
 import { Categories } from './sections/Categories';
 import { HowItWorks } from './sections/HowItWorks';
 import { Testimonials } from './sections/Testimonials';
 import { CTA } from './sections/CTA';
 import { Footer } from './sections/Footer';
+import { ChatPage } from '@/pages/ChatPage';
 
-function App() {
+function HomePage() {
   return (
-    <div className="min-h-screen bg-background">
+    <>
       <Navigation />
       <main>
         <Hero />
-        <AIChat />
         <Vendors />
         <Categories />
         <HowItWorks />
@@ -23,7 +23,20 @@ function App() {
         <CTA />
       </main>
       <Footer />
-    </div>
+    </>
+  );
+}
+
+function App() {
+  return (
+    <BrowserRouter>
+      <div className="min-h-screen bg-background">
+        <Routes>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/chat" element={<ChatPage />} />
+        </Routes>
+      </div>
+    </BrowserRouter>
   );
 }
 

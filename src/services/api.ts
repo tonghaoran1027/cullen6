@@ -1,7 +1,7 @@
 // API 客户端
 // 自动检测 API 地址：开发环境用 localhost，生产环境用相对路径
 const isDevelopment = import.meta.env.DEV;
-const API_BASE_URL = isDevelopment 
+const API_BASE_URL = isDevelopment
   ? 'http://localhost:3001/api'
   : '/api';
 
@@ -11,33 +11,59 @@ interface ApiResponse<T> {
   error?: string;
 }
 
+// 获取认证 token
+function getAuthToken(): string | null {
+  return localStorage.getItem('cullen6_token');
+}
+
 // 通用请求函数
 async function request<T>(
   endpoint: string,
   options: RequestInit = {}
 ): Promise<ApiResponse<T>> {
   const url = `${API_BASE_URL}${endpoint}`;
-  
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+
+  // 添加认证头
+  const token = getAuthToken();
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+
   const config: RequestInit = {
-    headers: {
-      'Content-Type': 'application/json',
-    },
+    headers,
     ...options,
   };
 
   try {
     const response = await fetch(url, config);
     const data = await response.json();
-    
+
     if (!response.ok) {
+      // 401 未授权，清除登录状态
+      if (response.status === 401) {
+        localStorage.removeItem('cullen6_token');
+        localStorage.removeItem('cullen6_user');
+      }
       return { success: false, error: data.error || '请求失败' };
     }
-    
+
     return data;
   } catch (error) {
     return { success: false, error: '网络请求失败，请确保后端服务已启动' };
   }
 }
+
+// 导出 api 实例供其他服务使用
+export const api = {
+  get: <T>(endpoint: string) => request<T>(endpoint, { method: 'GET' }),
+  post: <T>(endpoint: string, data?: any) => request<T>(endpoint, { method: 'POST', body: JSON.stringify(data) }),
+  put: <T>(endpoint: string, data?: any) => request<T>(endpoint, { method: 'PUT', body: JSON.stringify(data) }),
+  delete: <T>(endpoint: string) => request<T>(endpoint, { method: 'DELETE' }),
+};
 
 // 对话相关 API
 export const chatApi = {
@@ -90,8 +116,16 @@ export const uploadApi = {
     }
 
     try {
+      // 获取认证 token
+      const token = getAuthToken();
+      const headers: Record<string, string> = {};
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+
       const response = await fetch(`${API_BASE_URL}/upload`, {
         method: 'POST',
+        headers,
         body: formData,
       });
       return await response.json();

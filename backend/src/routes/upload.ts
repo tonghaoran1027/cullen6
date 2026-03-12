@@ -4,8 +4,12 @@ import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import fs from 'fs/promises';
 import { parseFile, extractKeyInfo } from '../services/fileParser';
+import { authenticateToken } from './auth';
 
 const router = express.Router();
+
+// 添加认证中间件
+router.use(authenticateToken);
 
 // 确保上传目录存在
 const uploadDir = path.join(__dirname, '../../uploads');

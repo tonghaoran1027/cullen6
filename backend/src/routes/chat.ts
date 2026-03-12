@@ -3,15 +3,20 @@ import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../models/database';
 import { chatCompletion, extractQuotationJSON } from '../services/llm';
 import { generateQuotation } from '../services/productMatcher';
+import { authenticateToken } from './auth';
 
 const router = express.Router();
+
+// 所有聊天路由都需要认证
+router.use(authenticateToken);
 
 // 创建新对话
 router.post('/conversations', async (req, res) => {
   try {
     const db = getDb();
     const id = uuidv4();
-    const { title = '新对话', userId } = req.body;
+    const userId = (req as any).userId;
+    const { title = '新对话' } = req.body;
 
     await db.run(
       'INSERT INTO conversations (id, title, user_id) VALUES (?, ?, ?)',
@@ -49,17 +54,10 @@ router.post('/conversations', async (req, res) => {
 router.get('/conversations', async (req, res) => {
   try {
     const db = getDb();
-    const { userId } = req.query;
+    const userId = (req as any).userId;
 
-    let query = 'SELECT * FROM conversations';
-    const params: any[] = [];
-
-    if (userId) {
-      query += ' WHERE user_id = ?';
-      params.push(userId);
-    }
-
-    query += ' ORDER BY updated_at DESC';
+    const query = 'SELECT * FROM conversations WHERE user_id = ? ORDER BY updated_at DESC';
+    const params = [userId];
 
     const conversations = await db.all(query, params);
 
@@ -78,10 +76,11 @@ router.get('/conversations/:id', async (req, res) => {
   try {
     const db = getDb();
     const { id } = req.params;
+    const userId = (req as any).userId;
 
-    const conversation = await db.get('SELECT * FROM conversations WHERE id = ?', id);
+    const conversation = await db.get('SELECT * FROM conversations WHERE id = ? AND user_id = ?', [id, userId]);
     if (!conversation) {
-      return res.status(404).json({ success: false, error: '对话不存在' });
+      return res.status(404).json({ success: false, error: '对话不存在或无权访问' });
     }
 
     const messages = await db.all(
@@ -110,7 +109,14 @@ router.post('/conversations/:id/messages', async (req, res) => {
   try {
     const db = getDb();
     const { id } = req.params;
+    const userId = (req as any).userId;
     const { content, attachments } = req.body;
+
+    // 验证对话所有权
+    const conversation = await db.get('SELECT * FROM conversations WHERE id = ? AND user_id = ?', [id, userId]);
+    if (!conversation) {
+      return res.status(404).json({ success: false, error: '对话不存在或无权访问' });
+    }
 
     // 保存用户消息
     const userMessageId = uuidv4();
@@ -177,7 +183,14 @@ router.post('/conversations/:id/quotation', async (req, res) => {
   try {
     const db = getDb();
     const { id } = req.params;
+    const userId = (req as any).userId;
     const { requirements } = req.body;
+
+    // 验证对话所有权
+    const conversation = await db.get('SELECT * FROM conversations WHERE id = ? AND user_id = ?', [id, userId]);
+    if (!conversation) {
+      return res.status(404).json({ success: false, error: '对话不存在或无权访问' });
+    }
 
     // 生成配单
     const quotation = await generateQuotation(requirements);
@@ -220,6 +233,13 @@ router.delete('/conversations/:id', async (req, res) => {
   try {
     const db = getDb();
     const { id } = req.params;
+    const userId = (req as any).userId;
+
+    // 验证对话所有权
+    const conversation = await db.get('SELECT * FROM conversations WHERE id = ? AND user_id = ?', [id, userId]);
+    if (!conversation) {
+      return res.status(404).json({ success: false, error: '对话不存在或无权访问' });
+    }
 
     await db.run('DELETE FROM messages WHERE conversation_id = ?', id);
     await db.run('DELETE FROM conversations WHERE id = ?', id);

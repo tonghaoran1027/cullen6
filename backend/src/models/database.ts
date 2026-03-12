@@ -4,6 +4,10 @@ import path from 'path';
 
 let db: Database<sqlite3.Database, sqlite3.Statement>;
 
+export function getDatabase(): Database<sqlite3.Database, sqlite3.Statement> {
+  return db;
+}
+
 export async function initializeDatabase() {
   const dbPath = process.env.DB_PATH || path.join(__dirname, '../../data/cullen6.db');
   
@@ -74,7 +78,40 @@ export async function initializeDatabase() {
 
   // 插入示例产品数据
   await seedProducts();
-  
+
+  // 创建用户表
+  await db.exec(`
+    CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      username TEXT UNIQUE NOT NULL,
+      email TEXT UNIQUE NOT NULL,
+      password_hash TEXT NOT NULL,
+      company TEXT,
+      phone TEXT,
+      role TEXT DEFAULT 'user' CHECK (role IN ('user', 'admin')),
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  // 创建用户索引
+  await db.exec(`CREATE INDEX IF NOT EXISTS idx_users_email ON users(email)`);
+  await db.exec(`CREATE INDEX IF NOT EXISTS idx_users_username ON users(username)`);
+
+  // 修改对话表，添加外键关联
+  await db.exec(`
+    CREATE TABLE IF NOT EXISTS conversations (
+      id TEXT PRIMARY KEY,
+      title TEXT,
+      user_id INTEGER,
+      status TEXT DEFAULT 'active',
+      context TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )
+  `);
+
   return db;
 }
 

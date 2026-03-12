@@ -8,6 +8,7 @@ import productRoutes from './routes/products';
 import quotationRoutes from './routes/quotation';
 import openclawRoutes from './routes/openclaw';
 import toolsRoutes from './routes/tools';
+import authRoutes from './routes/auth';
 import { initializeDatabase } from './models/database';
 
 dotenv.config();
@@ -24,6 +25,7 @@ app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 
 // 路由
+app.use('/api/auth', authRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/upload', uploadRoutes);
 app.use('/api/products', productRoutes);
