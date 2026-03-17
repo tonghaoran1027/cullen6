@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { matchProducts, extractRequirements } from '../services/productMatcher';
+import { matchProductsAsync, extractRequirements } from '../services/productMatcher';
 
 const router = Router();
 
@@ -34,7 +34,7 @@ router.post('/product-search', async (req, res) => {
     }
 
     // 执行匹配
-    const { matched, recommendation } = matchProducts(requirements);
+    const { matched, recommendation } = await matchProductsAsync(requirements);
 
     // 限制返回数量
     const limited = matched.slice(0, limit);
@@ -75,9 +75,9 @@ router.post('/product-search', async (req, res) => {
  */
 router.get('/product/:id', async (req, res) => {
   try {
-    const { loadProducts } = await import('../services/productMatcher');
-    const products = loadProducts();
-    const product = products.find((p: any) => p.id === parseInt(req.params.id));
+    const { getDb } = await import('../models/database');
+    const db = getDb();
+    const product = await db.get('SELECT * FROM products WHERE id = ?', req.params.id);
     
     if (!product) {
       return res.status(404).json({
@@ -88,7 +88,10 @@ router.get('/product/:id', async (req, res) => {
 
     res.json({
       success: true,
-      data: product
+      data: {
+        ...product,
+        specs: product.specs ? JSON.parse(product.specs) : {}
+      }
     });
   } catch (error: any) {
     res.status(500).json({

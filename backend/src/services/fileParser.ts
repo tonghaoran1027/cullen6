@@ -3,6 +3,8 @@ import mammoth from 'mammoth';
 import * as XLSX from 'xlsx';
 import Tesseract from 'tesseract.js';
 import fs from 'fs/promises';
+import path from 'path';
+import os from 'os';
 
 export interface ParsedDocument {
   text: string;
@@ -13,6 +15,31 @@ export interface ParsedDocument {
     pageCount?: number;
   };
 }
+
+// 提取信息结果接口
+export interface ExtractedInfo {
+  projectName?: string;
+  projectType?: string;
+  budget?: number;
+  locations: Array<{
+    name: string;
+    count: number;
+    type: string;
+  }>;
+  requirements: string[];
+}
+
+// 预编译正则表达式
+const REGEX_PATTERNS = {
+  projectName: /项目名称[：:]\s*(.+)/,
+  budget: /预算[：:]?\s*[¥￥]?\s*(\d+)/,
+  cameraMatches: /(\d+)\s*[个台路]?\s*(枪机|半球|球机|摄像机)/g,
+  resolution: /(\d+)[万Kk]\s*像素?/,
+  irDistance: /红外[距离]?[：:]?\s*(\d+)\s*米/,
+};
+
+// 临时文件目录
+const TEMP_DIR = os.tmpdir();
 
 // 解析PDF文件
 async function parsePDF(buffer: Buffer, filename: string): Promise<ParsedDocument> {
@@ -74,8 +101,11 @@ async function parseExcel(buffer: Buffer, filename: string): Promise<ParsedDocum
 
 // 解析图片（OCR）
 async function parseImage(buffer: Buffer, filename: string): Promise<ParsedDocument> {
-  // 将buffer写入临时文件
-  const tempFile = `/tmp/${Date.now()}_${filename}`;
+  // 生成安全临时文件路径
+  const timestamp = Date.now();
+  const safeFilename = filename.replace(/[^a-zA-Z0-9.-]/g, '_');
+  const tempFile = path.join(TEMP_DIR, `${timestamp}_${safeFilename}`);
+  
   await fs.writeFile(tempFile, buffer);
 
   try {
@@ -92,8 +122,8 @@ async function parseImage(buffer: Buffer, filename: string): Promise<ParsedDocum
       },
     };
   } finally {
-    // 清理临时文件
-    await fs.unlink(tempFile).catch(() => {});
+    // 清理临时文件（忽略错误）
+    fs.unlink(tempFile).catch(() => {});
   }
 }
 
@@ -145,56 +175,49 @@ export async function parseFile(
 }
 
 // 提取关键信息
-export function extractKeyInfo(parsedDoc: ParsedDocument): {
-  projectName?: string;
-  projectType?: string;
-  budget?: number;
-  locations: Array<{
-    name: string;
-    count: number;
-    type: string;
-  }>;
-  requirements: string[];
-} {
+export function extractKeyInfo(parsedDoc: ParsedDocument): ExtractedInfo {
   const text = parsedDoc.text;
-  const result = {
-    locations: [] as Array<{ name: string; count: number; type: string }>,
-    requirements: [] as string[],
+  const result: ExtractedInfo = {
+    locations: [],
+    requirements: [],
   };
 
   // 提取项目名称
-  const projectNameMatch = text.match(/项目名称[：:]\s*(.+)/);
-  if (projectNameMatch) {
-    (result as any).projectName = projectNameMatch[1].trim();
+  const projectNameMatch = REGEX_PATTERNS.projectName.exec(text);
+  if (projectNameMatch?.[1]) {
+    result.projectName = projectNameMatch[1].trim();
   }
 
-  // 提取预算
-  const budgetMatch = text.match(/预算[：:]?\s*[¥￥]?\s*(\d+)/);
-  if (budgetMatch) {
-    (result as any).budget = parseInt(budgetMatch[1]) * 10000; // 假设单位是万
+  // 提取预算（假设单位是万）
+  const budgetMatch = REGEX_PATTERNS.budget.exec(text);
+  if (budgetMatch?.[1]) {
+    result.budget = parseInt(budgetMatch[1], 10) * 10000;
   }
 
-  // 提取点位数量
-  const cameraMatches = text.matchAll(/(\d+)\s*[个台路]?\s*(枪机|半球|球机|摄像机)/g);
+  // 提取点位数量（重置lastIndex以支持全局匹配）
+  REGEX_PATTERNS.cameraMatches.lastIndex = 0;
+  const cameraMatches = text.matchAll(REGEX_PATTERNS.cameraMatches);
   for (const match of cameraMatches) {
-    result.locations.push({
-      name: '未指定位置',
-      count: parseInt(match[1]),
-      type: match[2],
-    });
+    if (match[1] && match[2]) {
+      result.locations.push({
+        name: '未指定位置',
+        count: parseInt(match[1], 10),
+        type: match[2],
+      });
+    }
   }
 
   // 提取分辨率要求
-  const resolutionMatch = text.match(/(\d+)[万Kk]\s*像素?/);
-  if (resolutionMatch) {
+  const resolutionMatch = REGEX_PATTERNS.resolution.exec(text);
+  if (resolutionMatch?.[1]) {
     result.requirements.push(`分辨率要求: ${resolutionMatch[1]}万像素`);
   }
 
   // 提取红外距离要求
-  const irMatch = text.match(/红外[距离]?[：:]?\s*(\d+)\s*米/);
-  if (irMatch) {
+  const irMatch = REGEX_PATTERNS.irDistance.exec(text);
+  if (irMatch?.[1]) {
     result.requirements.push(`红外距离: ${irMatch[1]}米`);
   }
 
-  return result as any;
+  return result;
 }

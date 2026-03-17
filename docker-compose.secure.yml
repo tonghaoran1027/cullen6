@@ -1,0 +1,76 @@
+services:
+  # 后端服务
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: cullen6-backend
+    expose:
+      - "3001"
+    env_file:
+      - .env
+    environment:
+      - NODE_ENV=production
+      - PORT=3001
+      - DB_PATH=./data/cullen6.db
+      - LLM_PROVIDER=${LLM_PROVIDER:-openai}
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4o-mini}
+      - CORS_ORIGIN=${CORS_ORIGIN:-https://localhost}
+      - OPENCLAW_URL=http://43.156.119.223:18789
+      - OPENCLAW_TOKEN=${OPENCLAW_TOKEN}
+      - JWT_SECRET=${JWT_SECRET}
+      - JWT_EXPIRES_IN=${JWT_EXPIRES_IN:-2h}
+      - TRUST_PROXY=true
+      - RATE_LIMIT_ENABLED=true
+      # 邮件服务配置
+      - SMTP_HOST=${SMTP_HOST:-smtp.gmail.com}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASS=${SMTP_PASS:-}
+      - SMTP_FROM=${SMTP_FROM:-}
+    volumes:
+      - ./backend/data:/app/data
+      - ./uploads/tenders:/app/uploads/tenders
+      - /root/.openclaw/workspace/data/security_bid:/app/products:ro
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    networks:
+      - cullen6-network
+
+  # 前端服务 (HTTPS)
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.secure
+    container_name: cullen6-web
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      - NGINX_WORKER_PROCESSES=auto
+    volumes:
+      # SSL 证书挂载（方便更新证书）
+      - ./ssl:/etc/nginx/ssl:ro
+    depends_on:
+      - backend
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:80/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - cullen6-network
+
+networks:
+  cullen6-network:
+    driver: bridge

@@ -103,8 +103,9 @@ router.post('/', async (req, res) => {
     res.json({
       success: true,
       data: {
-        id,
         ...quotation,
+        id, // 使用数据库生成的 id 覆盖
+        createdAt: new Date().toISOString(),
       },
     });
   } catch (error) {

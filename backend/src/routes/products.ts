@@ -1,6 +1,6 @@
 import express from 'express';
 import { getDb } from '../models/database';
-import { matchProducts } from '../services/productMatcher';
+import { matchProductsAsync } from '../services/productMatcher';
 
 const router = express.Router();
 
@@ -105,7 +105,7 @@ router.get('/:id', async (req, res) => {
 router.post('/match', async (req, res) => {
   try {
     const requirements = req.body;
-    const { matched, recommendation } = matchProducts(requirements);
+    const { matched, recommendation } = await matchProductsAsync(requirements);
 
     res.json({
       success: true,

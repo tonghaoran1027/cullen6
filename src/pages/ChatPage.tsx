@@ -1,31 +1,24 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Lock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { AIChat } from '@/sections/AIChat';
 import { Navigation } from '@/sections/Navigation';
-import { authService } from '@/services/auth';
+import { useAuth } from '@/contexts/AuthContext';
 
 export function ChatPage() {
   const navigate = useNavigate();
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
+  const { isAuthenticated, isLoading } = useAuth();
 
   useEffect(() => {
-    const checkAuth = async () => {
-      const auth = authService.isAuthenticated();
-      setIsAuthenticated(auth);
-      setIsLoading(false);
-    };
-    checkAuth();
-
-    // 监听登录状态变化
-    const handleAuthChange = () => {
-      setIsAuthenticated(authService.isAuthenticated());
-    };
-    window.addEventListener('auth-state-changed', handleAuthChange);
-    return () => window.removeEventListener('auth-state-changed', handleAuthChange);
-  }, []);
+    // 等待认证状态初始化完成
+    if (!isLoading && !isAuthenticated) {
+      // 自动弹出登录框
+      setTimeout(() => {
+        window.dispatchEvent(new CustomEvent('open-auth-modal'));
+      }, 100);
+    }
+  }, [isLoading, isAuthenticated]);
 
   const handleLoginClick = () => {
     window.dispatchEvent(new CustomEvent('open-auth-modal'));
@@ -35,6 +28,7 @@ export function ChatPage() {
     navigate('/');
   };
 
+  // 加载中显示
   if (isLoading) {
     return (
       <div className="min-h-screen bg-gradient-to-b from-background to-slate-50/50 flex items-center justify-center">

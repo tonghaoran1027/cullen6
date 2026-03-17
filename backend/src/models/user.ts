@@ -6,8 +6,8 @@ export interface User {
   username: string;
   email: string;
   password_hash: string;
-  company?: string;
-  phone?: string;
+  company: string | null;
+  phone: string | null;
   role: 'user' | 'admin';
   created_at: string;
   updated_at: string;

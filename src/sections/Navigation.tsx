@@ -4,24 +4,15 @@ import { Menu, X, Shield } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { AuthModal } from '@/components/AuthModal';
 import { UserMenu } from '@/components/UserMenu';
-import { authService, type User } from '@/services/auth';
+import { useAuth } from '@/contexts/AuthContext';
 
 export function Navigation() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { user, isAuthenticated, logout } = useAuth();
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
-  const [user, setUser] = useState<User | null>(null);
-
-  // 检查登录状态
-  useEffect(() => {
-    const checkAuth = async () => {
-      const currentUser = await authService.getCurrentUser();
-      setUser(currentUser);
-    };
-    checkAuth();
-  }, []);
 
   // 监听打开登录弹窗事件
   useEffect(() => {
@@ -32,19 +23,7 @@ export function Navigation() {
     return () => window.removeEventListener('open-auth-modal', handleOpenAuthModal);
   }, []);
 
-  const handleLoginSuccess = () => {
-    const currentUser = authService.getUser();
-    setUser(currentUser);
-    // 触发登录状态变化事件，通知其他组件
-    window.dispatchEvent(new CustomEvent('auth-state-changed'));
-  };
-
-  const handleLogout = () => {
-    setUser(null);
-    // 触发登录状态变化事件，通知其他组件
-    window.dispatchEvent(new CustomEvent('auth-state-changed'));
-  };
-
+  // 滚动监听
   useEffect(() => {
     const handleScroll = () => {
       setIsScrolled(window.scrollY > 20);
@@ -56,15 +35,23 @@ export function Navigation() {
   const navLinks = [
     { label: '首页', href: '#hero', path: '/' },
     { label: 'AI配单', href: '#ai-chat', path: '/chat' },
+    { label: 'AI标书提取', href: '#tender-extract', path: '/tender-extract' },
     { label: '支持厂商', href: '#vendors', path: '/' },
     { label: '产品类目', href: '#categories', path: '/' },
     { label: '使用流程', href: '#how-it-works', path: '/' },
   ];
 
   const handleNavClick = (href: string, path: string) => {
-    if (path === '/chat') {
-      // AI配单跳转到独立页面
-      navigate('/chat');
+    if (path === '/chat' || path === '/tender-extract') {
+      // AI配单和AI标书提取需要先登录
+      if (!isAuthenticated) {
+        setIsAuthModalOpen(true);
+        // 记录跳转意图，登录成功后自动跳转
+        sessionStorage.setItem('redirectAfterLogin', path);
+      } else {
+        // 已登录，跳转到对应页面
+        navigate(path);
+      }
     } else if (location.pathname !== '/') {
       // 不在首页，先跳转到首页
       navigate('/');
@@ -83,6 +70,19 @@ export function Navigation() {
       }
     }
     setIsMobileMenuOpen(false);
+  };
+
+  const handleLoginSuccess = () => {
+    // 检查是否需要跳转（从AI配单页面来的）
+    const redirectPath = sessionStorage.getItem('redirectAfterLogin');
+    if (redirectPath) {
+      sessionStorage.removeItem('redirectAfterLogin');
+      navigate(redirectPath);
+    }
+  };
+
+  const handleLogout = () => {
+    logout();
   };
 
   return (
@@ -131,7 +131,7 @@ export function Navigation() {
 
           {/* CTA Buttons */}
           <div className="hidden lg:flex items-center gap-3">
-            {user ? (
+            {isAuthenticated && user ? (
               <UserMenu user={user} onLogout={handleLogout} />
             ) : (
               <>
@@ -182,7 +182,7 @@ export function Navigation() {
               </button>
             ))}
             <div className="pt-3 border-t border-border space-y-2 mt-3">
-              {user ? (
+              {isAuthenticated && user ? (
                 <>
                   <div className="px-4 py-2 text-sm text-gray-600">
                     <p className="font-medium">{user.username}</p>

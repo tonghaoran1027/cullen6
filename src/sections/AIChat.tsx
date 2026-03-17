@@ -326,13 +326,14 @@ export function AIChat({ standalone = false }: AIChatProps) {
       };
 
       const res = await chatApi.generateQuotation(conversationId, requirements);
-      if (res.success && res.data) {
-        setShowQuotation(res.data);
+      const quotationData = res.success ? res.data : undefined;
+      if (quotationData) {
+        setShowQuotation(quotationData);
         setMessages(prev => [...prev, {
           id: Date.now().toString(),
           role: 'assistant',
-          content: `已为您生成配单方案，共${res.data.products.length}项产品，总价¥${res.data.totalPrice.toLocaleString()}。`,
-          quotation: res.data,
+          content: `已为您生成配单方案，共${quotationData.products.length}项产品，总价¥${quotationData.totalPrice.toLocaleString()}。`,
+          quotation: quotationData,
           timestamp: new Date(),
         }]);
       }

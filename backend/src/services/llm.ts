@@ -1,66 +1,89 @@
-import OpenAI from 'openai';
+import axios from 'axios';
+import { matchProductsEnhancedAsync, parseDetailedRequirements } from './enhancedProductMatcher';
 
-// 支持多种LLM提供商
-const LLM_PROVIDER = process.env.LLM_PROVIDER || 'openai';
+const OPENCLAW_URL = process.env.OPENCLAW_URL || 'http://localhost:18789';
+const OPENCLAW_TOKEN = process.env.OPENCLAW_TOKEN || '';
 
-// OpenAI 配置
-const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY || '',
-  baseURL: process.env.OPENAI_BASE_URL,
-});
+// 简单的系统提示
+const SYSTEM_PROMPT = `你是cullen6安防配单助手。
+规则：
+1. 只能使用用户消息中提供的本地产品库数据
+2. 严禁编造列表中不存在的产品型号
+3. 必须准确引用产品型号（如DS-2CD3T46WDV3-I3）`;
 
-// 系统提示词 - 安防配单专家
-const SYSTEM_PROMPT = `你是Cullen6用功小子，一位专业的安防行业配单专家。你的任务是帮助用户完成安防产品的选型和配单。
+// 构建简洁的提示
+async function buildPromptWithProducts(userMessage: string): Promise<string> {
+  const analysis = localNeedsAnalysis(userMessage);
+  const requirements = parseDetailedRequirements(analysis);
+  const { scoredProducts } = await matchProductsEnhancedAsync(requirements, {
+    limit: 30,
+    minScore: 0
+  });
+  
+  // 简洁的产品列表
+  const productsList = scoredProducts.map((sp, i) => {
+    const p = sp.product;
+    const specs = p.specs || {};
+    const parts = [`${i+1}. ${p.vendor_name} ${p.name} (${p.type})`];
+    if (specs.resolution || specs.max_resolution) parts.push(`分辨率:${specs.resolution || specs.max_resolution}`);
+    if (specs.protection) parts.push(`防护:${specs.protection}`);
+    if (specs.ir_distance || specs.ir) parts.push(`夜视:${specs.ir_distance || specs.ir}`);
+    if (p.price > 0) parts.push(`价格:¥${p.price}`);
+    return parts.join(' ');
+  }).join('\n');
+  
+  return `【本地产品库】
+数据库共有744个前端相机产品，根据需求"${userMessage}"匹配到${scoredProducts.length}个产品：
 
-## 你的能力
-1. 理解用户的项目需求（可以是通过对话描述或上传的标书文件）
-2. 询问关键信息以完善需求理解
-3. 根据需求推荐合适的安防产品
-4. 生成完整的配单方案
+${productsList}
 
-## 支持的产品类目
-- 前端采集：枪机、半球、球机、全景、热成像、防爆摄像机
-- 存储设备：NVR、DVR、IPSAN、NAS
-- 显控设备：监视器、解码器、拼接屏
-- 门禁考勤：门禁控制器、读卡器、电锁、考勤机
-- 报警设备：红外探测器、门磁、烟感、报警主机
-- 传输设备：光端机、交换机、网线、光纤
-- 中心设备：服务器、机柜、UPS
+【回复要求】
+1. 开场白："基于cullen6本地产品库（744个前端相机），为您匹配到${scoredProducts.length}个合适产品"
+2. 推荐3-5款最匹配的产品（必须来自上述列表）
+3. 用表格对比产品参数
+4. 严禁推荐列表外的产品
 
-## 支持的厂商品牌
-- 海康威视、大华股份、安讯士、宇视科技、天地伟业
-- 科达、英飞拓、博世、霍尼韦尔、松下、三星、华为
-
-## 对话策略
-1. 首次对话：友好问候，询问项目基本信息
-2. 信息收集：询问项目类型、覆盖区域、点位数量、预算范围
-3. 需求确认：总结理解的需求，确认是否有遗漏
-4. 方案推荐：基于收集的信息推荐产品
-5. 配单生成：输出完整的产品清单
-
-## 输出格式
-当生成配单时，使用以下JSON格式：
-\`\`\`json
-{
-  "products": [
-    {
-      "category": "产品类目",
-      "location": "部署位置",
-      "model": "产品型号",
-      "brand": "品牌",
-      "quantity": 数量,
-      "unit_price": 单价,
-      "specs": "关键规格",
-      "deviation": "符合/部分符合/不符合",
-      "deviation_note": "偏离说明（如有）"
-    }
-  ],
-  "total_price": 总价,
-  "summary": "方案概要"
+请生成推荐回复：`;
 }
-\`\`\`
 
-请保持专业、简洁、高效的沟通风格。`;
+// 本地需求分析
+function localNeedsAnalysis(message: string): any {
+  const lowerMsg = message.toLowerCase();
+  const result: any = {
+    productType: null, productTypes: [], quantity: null,
+    brands: [], resolution: null, smartFeatures: [], scenario: null
+  };
+  
+  if (/摄像头|相机|枪机|半球|球机|筒机|ipc/i.test(message)) {
+    result.productType = '摄像头';
+    result.productTypes.push('摄像头');
+  }
+  if (/nvr|录像机/i.test(lowerMsg)) {
+    result.productType = result.productType || 'NVR';
+    result.productTypes.push('NVR');
+  }
+  
+  const countMatch = message.match(/(\d+)\s*(个|台|路|支|套)/);
+  if (countMatch) result.quantity = parseInt(countMatch[1]);
+  
+  if (/海康|hikvision/i.test(message)) result.brands.push('海康威视');
+  if (/大华|dahua/i.test(message)) result.brands.push('大华');
+  
+  if (/4MP|400万/i.test(message)) result.resolution = '4MP';
+  else if (/2MP|200万|1080P/i.test(message)) result.resolution = '2MP';
+  else if (/8MP|800万|4K/i.test(message)) result.resolution = '8MP';
+  else if (/6MP|600万/i.test(message)) result.resolution = '6MP';
+  
+  if (/人脸/i.test(message)) result.smartFeatures.push('人脸识别');
+  if (/车牌/i.test(message)) result.smartFeatures.push('车牌识别');
+  
+  const scenarios = ['园区', '学校', '工厂', '商场', '小区', '办公楼', '仓库', '停车场'];
+  for (const scene of scenarios) {
+    if (message.includes(scene)) { result.scenario = scene; break; }
+  }
+  
+  return result;
+}
 
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant';
@@ -74,44 +97,65 @@ export interface ChatCompletionOptions {
 }
 
 export async function chatCompletion(options: ChatCompletionOptions): Promise<string> {
-  const { messages, temperature = 0.7, maxTokens = 2000 } = options;
-
-  try {
-    // 添加系统提示词
-    const fullMessages: ChatMessage[] = [
-      { role: 'system', content: SYSTEM_PROMPT },
-      ...messages
-    ];
-
-    if (LLM_PROVIDER === 'openai') {
-      const response = await openai.chat.completions.create({
-        model: process.env.OPENAI_MODEL || 'gpt-4o-mini',
-        messages: fullMessages as any,
+  const { messages, temperature = 0.3, maxTokens = 2000 } = options;
+  const lastUserMessage = messages.filter(m => m.role === 'user').pop();
+  
+  // 配单查询：先本地匹配产品
+  if (lastUserMessage && isQuotationQuery(lastUserMessage.content)) {
+    console.log('[LLM] 配单查询，开始本地产品匹配...');
+    const promptWithProducts = await buildPromptWithProducts(lastUserMessage.content);
+    
+    console.log('[LLM] 已构建提示，字符数:', promptWithProducts.length);
+    
+    const response = await axios.post(
+      `${OPENCLAW_URL}/v1/chat/completions`,
+      {
+        model: 'openclaw:main',
+        messages: [
+          { role: 'system', content: SYSTEM_PROMPT },
+          { role: 'user', content: promptWithProducts }
+        ],
         temperature,
-        max_tokens: maxTokens,
-      });
-
-      return response.choices[0]?.message?.content || '';
-    }
-
-    // 可以扩展支持其他LLM提供商
-    throw new Error(`不支持的LLM提供商: ${LLM_PROVIDER}`);
-  } catch (error) {
-    console.error('LLM调用失败:', error);
-    throw error;
+        max_tokens: maxTokens
+      },
+      {
+        headers: { 'Authorization': `Bearer ${OPENCLAW_TOKEN}`, 'Content-Type': 'application/json' },
+        timeout: 60000
+      }
+    );
+    
+    return response.data.choices?.[0]?.message?.content || '';
   }
+  
+  // 普通查询
+  const response = await axios.post(
+    `${OPENCLAW_URL}/v1/chat/completions`,
+    {
+      model: 'openclaw:main',
+      messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages],
+      temperature,
+      max_tokens: maxTokens
+    },
+    {
+      headers: { 'Authorization': `Bearer ${OPENCLAW_TOKEN}`, 'Content-Type': 'application/json' },
+      timeout: 60000
+    }
+  );
+  
+  return response.data.choices?.[0]?.message?.content || '';
+}
+
+function isQuotationQuery(message: string): boolean {
+  const keywords = ['配单','选型','推荐','配置','方案','报价','摄像头','相机','枪机','半球','nvr','dvr','海康','大华'];
+  const lower = message.toLowerCase();
+  return keywords.some(kw => lower.includes(kw.toLowerCase()));
 }
 
 // 提取配单JSON
 export function extractQuotationJSON(content: string): any | null {
   try {
-    // 尝试从markdown代码块中提取JSON
     const jsonMatch = content.match(/```json\n([\s\S]*?)\n```/);
-    if (jsonMatch) {
-      return JSON.parse(jsonMatch[1]);
-    }
-    
-    // 尝试直接解析整个内容
+    if (jsonMatch) return JSON.parse(jsonMatch[1]);
     return JSON.parse(content);
   } catch {
     return null;
@@ -122,35 +166,26 @@ export function extractQuotationJSON(content: string): any | null {
 export async function analyzeRequirements(
   userInput: string,
   context: string[]
-): Promise<{
-  understood: boolean;
-  missingInfo: string[];
-  summary: string;
-}> {
-  const prompt = `请分析以下安防项目需求，判断信息是否完整：
+): Promise<{ understood: boolean; missingInfo: string[]; summary: string; }> {
+  const prompt = `分析以下安防需求，判断信息是否完整：
 
 用户输入: ${userInput}
 历史上下文: ${context.join('\n')}
 
-请返回JSON格式：
+返回JSON格式：
 {
   "understood": true/false,
-  "missingInfo": ["缺少的信息1", "缺少的信息2"],
-  "summary": "对需求的总结"
+  "missingInfo": ["缺少的信息1"],
+  "summary": "需求总结"
 }`;
 
-  const response = await chatCompletion({
-    messages: [{ role: 'user', content: prompt }],
-    temperature: 0.3,
-  });
-
   try {
+    const response = await chatCompletion({
+      messages: [{ role: 'user', content: prompt }],
+      temperature: 0.3,
+    });
     return JSON.parse(response);
   } catch {
-    return {
-      understood: false,
-      missingInfo: ['无法解析需求'],
-      summary: userInput,
-    };
+    return { understood: false, missingInfo: ['无法解析'], summary: userInput };
   }
 }

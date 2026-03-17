@@ -26,6 +26,22 @@ export interface RegisterInput {
   password: string;
   company?: string;
   phone?: string;
+  verificationCode?: string;
+}
+
+export interface ForgotPasswordInput {
+  email: string;
+}
+
+export interface ResetPasswordInput {
+  email: string;
+  code: string;
+  newPassword: string;
+}
+
+export interface VerifyCodeInput {
+  email: string;
+  code: string;
 }
 
 const TOKEN_KEY = 'cullen6_token';
@@ -42,9 +58,10 @@ export const authService = {
   async register(data: RegisterInput): Promise<AuthResponse> {
     const response = await api.post<AuthResponse>('/auth/register', data);
     const result = response as unknown as ApiResponse<AuthResponse>;
-    if (result.success) {
-      this.setAuth(result.data);
+    if (!result.success) {
+      throw new Error(result.error || '注册失败');
     }
+    this.setAuth(result.data);
     return result.data;
   },
 
@@ -52,9 +69,10 @@ export const authService = {
   async login(data: LoginInput): Promise<AuthResponse> {
     const response = await api.post<AuthResponse>('/auth/login', data);
     const result = response as unknown as ApiResponse<AuthResponse>;
-    if (result.success) {
-      this.setAuth(result.data);
+    if (!result.success) {
+      throw new Error(result.error || '登录失败');
     }
+    this.setAuth(result.data);
     return result.data;
   },
 
@@ -96,6 +114,51 @@ export const authService = {
   // 修改密码
   async changePassword(currentPassword: string, newPassword: string): Promise<void> {
     await api.put('/auth/password', { currentPassword, newPassword });
+  },
+
+  // 发送邮箱验证码（注册时）
+  async sendVerificationCode(email: string, username: string): Promise<void> {
+    const response = await api.post('/auth/send-verification-code', { email, username });
+    const result = response as unknown as ApiResponse<void>;
+    if (!result.success) {
+      throw new Error(result.error || '发送验证码失败');
+    }
+  },
+
+  // 验证邮箱验证码
+  async verifyEmailCode(email: string, code: string): Promise<void> {
+    const response = await api.post('/auth/verify-email', { email, code });
+    const result = response as unknown as ApiResponse<void>;
+    if (!result.success) {
+      throw new Error(result.error || '验证码无效');
+    }
+  },
+
+  // 忘记密码 - 发送重置验证码
+  async forgotPassword(email: string): Promise<void> {
+    const response = await api.post('/auth/forgot-password', { email });
+    const result = response as unknown as ApiResponse<void>;
+    if (!result.success) {
+      throw new Error(result.error || '发送失败');
+    }
+  },
+
+  // 验证密码重置验证码
+  async verifyResetCode(email: string, code: string): Promise<void> {
+    const response = await api.post('/auth/verify-reset-code', { email, code });
+    const result = response as unknown as ApiResponse<void>;
+    if (!result.success) {
+      throw new Error(result.error || '验证码无效');
+    }
+  },
+
+  // 重置密码
+  async resetPassword(data: ResetPasswordInput): Promise<void> {
+    const response = await api.post('/auth/reset-password', data);
+    const result = response as unknown as ApiResponse<void>;
+    if (!result.success) {
+      throw new Error(result.error || '重置密码失败');
+    }
   },
 
   // 存储认证信息

@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import './App.css';
+import { AuthProvider } from '@/contexts/AuthContext';
 import { Navigation } from './sections/Navigation';
 import { Hero } from './sections/Hero';
 import { Vendors } from './sections/Vendors';
@@ -9,6 +10,7 @@ import { Testimonials } from './sections/Testimonials';
 import { CTA } from './sections/CTA';
 import { Footer } from './sections/Footer';
 import { ChatPage } from '@/pages/ChatPage';
+import { TenderExtractPage } from '@/pages/TenderExtractPage';
 
 function HomePage() {
   return (
@@ -29,14 +31,17 @@ function HomePage() {
 
 function App() {
   return (
-    <BrowserRouter>
-      <div className="min-h-screen bg-background">
-        <Routes>
-          <Route path="/" element={<HomePage />} />
-          <Route path="/chat" element={<ChatPage />} />
-        </Routes>
-      </div>
-    </BrowserRouter>
+    <AuthProvider>
+      <BrowserRouter>
+        <div className="min-h-screen bg-background">
+          <Routes>
+            <Route path="/" element={<HomePage />} />
+            <Route path="/chat" element={<ChatPage />} />
+            <Route path="/tender-extract" element={<TenderExtractPage />} />
+          </Routes>
+        </div>
+      </BrowserRouter>
+    </AuthProvider>
   );
 }
 
